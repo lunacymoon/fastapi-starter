@@ -4,39 +4,39 @@
 ![Python](https://img.shields.io/badge/python-3.9%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-一個**小而完整**的 FastAPI 後端範本：用「書籤（bookmarks）+ 標籤（tags）」這個簡單的領域，示範一個可以直接上線的後端服務該有的分層架構、錯誤處理、日誌、測試與 CI/CD 工具鏈。
+A **small but complete** FastAPI backend template. It uses a simple "bookmarks + tags" domain to show the layering, error handling, logging, testing, and CI/CD tooling a production-ready backend service should have.
 
-目標不是做一個大而全的框架，而是讓讀者在 **15 分鐘內讀完整個專案**，並且看得出每個設計決策的理由。
+The goal isn't a do-everything framework. It's a project you can **read end to end in 15 minutes**, with the reasoning behind every design decision visible.
 
-## 功能特色
+## Features
 
-- **FastAPI + Pydantic v2 + pydantic-settings**：型別安全的請求驗證與環境變數設定
-- **SQLAlchemy 2.0 async + Alembic**：非同步 ORM，資料庫結構以 migration 管理
-- **分層架構**：`api` → `services` → `repositories` → `models`，搭配 Unit of Work 管理交易
-- **一致的錯誤格式**：所有錯誤（含 422 / 404 / 500）都回傳相同結構與機器可讀的錯誤代碼
-- **Request ID**：每個請求都有 `X-Request-ID`，自動出現在回應標頭、錯誤內容與每一行日誌中
-- **結構化 JSON 日誌**：可直接送進 Loki / Elasticsearch / CloudWatch 等日誌系統
-- **`/health` 端點**：同時檢查資料庫連線，失敗時回傳 503，適合當 readiness probe
-- **測試**：pytest + httpx `AsyncClient`，每個測試使用獨立的 in-memory SQLite，覆蓋率約 96%
-- **工具鏈**：ruff（lint + format）、mypy（strict）、pre-commit、GitHub Actions、多階段 Docker（non-root）
+- **FastAPI + Pydantic v2 + pydantic-settings**: type-safe request validation and environment-based configuration
+- **SQLAlchemy 2.0 async + Alembic**: async ORM, with the schema managed through migrations
+- **Layered architecture**: `api` → `services` → `repositories` → `models`, with a Unit of Work managing transactions
+- **Consistent error format**: every error (including 422 / 404 / 500) returns the same shape with a machine-readable error code
+- **Request IDs**: every request gets an `X-Request-ID`, which appears in the response headers, error bodies, and every log line
+- **Structured JSON logs**: ready to ship to Loki / Elasticsearch / CloudWatch or similar
+- **`/health` endpoint**: also checks the database connection and returns 503 on failure, so it works as a readiness probe
+- **Tests**: pytest + httpx `AsyncClient`, a fresh in-memory SQLite database per test, ~96% coverage
+- **Tooling**: ruff (lint + format), mypy (strict), pre-commit, GitHub Actions, multi-stage Docker build (non-root)
 
-## API 一覽
+## API overview
 
-| 方法 | 路徑 | 說明 |
+| Method | Path | Description |
 | --- | --- | --- |
-| `GET` | `/health` | 健康檢查（含資料庫） |
-| `POST` | `/api/v1/bookmarks` | 新增書籤 |
-| `GET` | `/api/v1/bookmarks?page=1&size=20&tag=python&q=fastapi` | 分頁列表，可依標籤過濾、關鍵字搜尋 |
-| `GET` | `/api/v1/bookmarks/{id}` | 取得單筆書籤 |
-| `PATCH` | `/api/v1/bookmarks/{id}` | 部分更新（只更新有送出的欄位） |
-| `DELETE` | `/api/v1/bookmarks/{id}` | 刪除書籤 |
-| `GET` | `/api/v1/tags` | 列出使用中的標籤與書籤數量 |
+| `GET` | `/health` | Health check (including the database) |
+| `POST` | `/api/v1/bookmarks` | Create a bookmark |
+| `GET` | `/api/v1/bookmarks?page=1&size=20&tag=python&q=fastapi` | Paginated list, filterable by tag and searchable by keyword |
+| `GET` | `/api/v1/bookmarks/{id}` | Get a single bookmark |
+| `PATCH` | `/api/v1/bookmarks/{id}` | Partial update (only the fields you send are changed) |
+| `DELETE` | `/api/v1/bookmarks/{id}` | Delete a bookmark |
+| `GET` | `/api/v1/tags` | List tags in use with their bookmark counts |
 
-啟動後可在 <http://localhost:8000/docs> 查看 Swagger UI。
+Once running, Swagger UI is available at <http://localhost:8000/docs>.
 
-### 錯誤回應格式
+### Error response format
 
-所有錯誤都長這樣，前端或其他服務只需要處理一種格式：
+Every error looks like this, so frontends and other services only have one format to handle:
 
 ```json
 {
@@ -49,15 +49,15 @@
 }
 ```
 
-| HTTP | `code` | 情境 |
+| HTTP | `code` | When |
 | --- | --- | --- |
-| 404 | `BOOKMARK_NOT_FOUND` / `NOT_FOUND` | 書籤不存在 / 路由不存在 |
-| 405 | `METHOD_NOT_ALLOWED` | HTTP 方法不支援 |
-| 409 | `BOOKMARK_ALREADY_EXISTS` | URL 重複 |
-| 422 | `VALIDATION_ERROR` | 請求驗證失敗，`details` 會列出每個欄位的錯誤 |
-| 500 | `INTERNAL_ERROR` | 未預期的錯誤（不會洩漏內部訊息，詳細內容只寫進日誌） |
+| 404 | `BOOKMARK_NOT_FOUND` / `NOT_FOUND` | Bookmark doesn't exist / route doesn't exist |
+| 405 | `METHOD_NOT_ALLOWED` | HTTP method not supported |
+| 409 | `BOOKMARK_ALREADY_EXISTS` | Duplicate URL |
+| 422 | `VALIDATION_ERROR` | Request validation failed; `details` lists the error for each field |
+| 500 | `INTERNAL_ERROR` | Unexpected error (internal details are never leaked; they go to the logs only) |
 
-## 架構
+## Architecture
 
 ```mermaid
 flowchart LR
@@ -66,60 +66,60 @@ flowchart LR
     subgraph app[FastAPI app]
         mw[RequestContextMiddleware<br/>request id + access log]
         mw --> router[api/routes<br/>HTTP ↔ schemas]
-        router -->|Depends| svc[services<br/>商業邏輯]
-        svc --> uow[UnitOfWork<br/>交易邊界]
-        uow --> repo[repositories<br/>資料存取]
+        router -->|Depends| svc[services<br/>business logic]
+        svc --> uow[UnitOfWork<br/>transaction boundary]
+        uow --> repo[repositories<br/>data access]
         repo --> models[models<br/>SQLAlchemy ORM]
-        router -.->|AppError| handlers[core/errors<br/>統一錯誤格式]
+        router -.->|AppError| handlers[core/errors<br/>unified error format]
     end
 
     models --> db[(PostgreSQL<br/>tests: SQLite)]
 ```
 
-請求的流向是單向的：**路由層**只處理 HTTP（解析參數、設定狀態碼），**服務層**負責商業規則並丟出領域錯誤（例如 `BookmarkNotFoundError`），**Repository** 只負責查詢與寫入、從不 commit，**Unit of Work** 決定交易何時提交或回滾。
+Requests flow in one direction. The **route layer** deals only with HTTP (parsing parameters, setting status codes). The **service layer** owns business rules and raises domain errors (e.g. `BookmarkNotFoundError`). **Repositories** only query and write, and never commit. The **Unit of Work** decides when a transaction commits or rolls back.
 
-## 專案結構
+## Project structure
 
 ```text
 fastapi-starter/
 ├── app/
-│   ├── main.py                # create_app() 應用程式工廠
+│   ├── main.py                # create_app() application factory
 │   ├── api/
-│   │   ├── deps.py            # 依賴注入：session factory → UoW → service
-│   │   ├── router.py          # 彙整 /api/v1 路由
+│   │   ├── deps.py            # dependency injection: session factory → UoW → service
+│   │   ├── router.py          # aggregates the /api/v1 routes
 │   │   └── routes/
-│   │       ├── bookmarks.py   # 書籤與標籤端點
+│   │       ├── bookmarks.py   # bookmark and tag endpoints
 │   │       └── health.py      # /health
 │   ├── core/
-│   │   ├── config.py          # Settings（pydantic-settings）
-│   │   ├── errors.py          # 錯誤代碼、例外類別、例外處理器
+│   │   ├── config.py          # Settings (pydantic-settings)
+│   │   ├── errors.py          # error codes, exception classes, exception handlers
 │   │   ├── logging.py         # JSON formatter + request id contextvar
-│   │   └── middleware.py      # 純 ASGI middleware（request id、access log）
+│   │   └── middleware.py      # pure ASGI middleware (request id, access log)
 │   ├── db/
-│   │   ├── base.py            # DeclarativeBase、命名規則、UTCDateTime
+│   │   ├── base.py            # DeclarativeBase, naming conventions, UTCDateTime
 │   │   ├── session.py         # async engine / sessionmaker
 │   │   └── uow.py             # Unit of Work
 │   ├── models/                # SQLAlchemy ORM models
-│   ├── repositories/          # 資料存取層
-│   ├── schemas/               # Pydantic 請求 / 回應模型
-│   └── services/              # 商業邏輯
-├── alembic/                   # 資料庫 migrations（async env）
+│   ├── repositories/          # data access layer
+│   ├── schemas/               # Pydantic request / response models
+│   └── services/              # business logic
+├── alembic/                   # database migrations (async env)
 ├── tests/                     # pytest
-├── Dockerfile                 # 多階段建置、non-root
+├── Dockerfile                 # multi-stage build, non-root
 ├── docker-compose.yml         # api + migrate + postgres
 ├── Makefile
 └── pyproject.toml
 ```
 
-## 快速開始
+## Quick start
 
-### 方法一：Docker Compose（PostgreSQL）
+### Option 1: Docker Compose (PostgreSQL)
 
 ```bash
 docker compose up --build
 ```
 
-Compose 會依序啟動 PostgreSQL → 執行 `alembic upgrade head` → 啟動 API。完成後：
+Compose starts PostgreSQL, runs `alembic upgrade head`, then starts the API. Once it's up:
 
 ```bash
 curl http://localhost:8000/health
@@ -131,17 +131,17 @@ curl -X POST http://localhost:8000/api/v1/bookmarks \
 curl 'http://localhost:8000/api/v1/bookmarks?tag=python'
 ```
 
-### 方法二：本機開發（SQLite，不需要 Docker）
+### Option 2: Local development (SQLite, no Docker)
 
-需要 Python 3.9 以上。
+Requires Python 3.9+.
 
 ```bash
-make install          # 建立 .venv、安裝套件與 dev 工具、安裝 pre-commit hook
-cp .env.example .env  # 可選，預設值即可使用
-make run              # 執行 migration 並以 --reload 啟動
+make install          # create .venv, install the package and dev tools, install the pre-commit hook
+cp .env.example .env  # optional; the defaults work out of the box
+make run              # run migrations and start with --reload
 ```
 
-不使用 Make 的話：
+Without Make:
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
@@ -150,84 +150,84 @@ alembic upgrade head
 uvicorn app.main:create_app --factory --reload
 ```
 
-> 本機開發時可設定 `LOG_JSON=false`，改用人類易讀的日誌格式。
+> For local development, set `LOG_JSON=false` to get human-readable logs.
 
-### 設定
+### Configuration
 
-所有設定都來自環境變數（或 `.env`），完整清單見 [`.env.example`](.env.example) 與 [`app/core/config.py`](app/core/config.py)。
+All settings come from environment variables (or `.env`). See [`.env.example`](.env.example) and [`app/core/config.py`](app/core/config.py) for the full list.
 
-| 變數 | 預設值 | 說明 |
+| Variable | Default | Description |
 | --- | --- | --- |
-| `DATABASE_URL` | `sqlite+aiosqlite:///./dev.db` | PostgreSQL 請用 `postgresql+asyncpg://...` |
+| `DATABASE_URL` | `sqlite+aiosqlite:///./dev.db` | For PostgreSQL use `postgresql+asyncpg://...` |
 | `ENVIRONMENT` | `local` | `local` / `test` / `staging` / `production` |
-| `LOG_LEVEL` | `INFO` | 日誌等級 |
-| `LOG_JSON` | `true` | 是否輸出 JSON 日誌 |
+| `LOG_LEVEL` | `INFO` | Log level |
+| `LOG_JSON` | `true` | Whether to emit JSON logs |
 
-## 測試與程式碼品質
+## Testing and code quality
 
 ```bash
-make test       # pytest + 覆蓋率報告
+make test       # pytest + coverage report
 make lint       # ruff check + ruff format --check
 make typecheck  # mypy --strict
-make check      # 以上全部（與 CI 相同）
+make check      # all of the above (same as CI)
 ```
 
-測試設計重點：
+How the tests are designed:
 
-- 每個測試都會建立**全新的 app 與 in-memory SQLite**，測試之間完全隔離，不需要清理邏輯。
-- 透過 httpx `AsyncClient` + `ASGITransport` 直接呼叫 ASGI app，不需要啟動伺服器。
-- 同時涵蓋正常流程與錯誤路徑：驗證失敗、404、409、405、500、資料庫斷線時的 `/health`、以及「兩個請求同時新增相同 URL」的競態情境。
+- Every test builds a **brand-new app and in-memory SQLite database**, so tests are fully isolated and need no cleanup logic.
+- httpx `AsyncClient` + `ASGITransport` call the ASGI app directly; no server needs to be running.
+- Both happy paths and error paths are covered: validation failures, 404, 409, 405, 500, `/health` with the database down, and the race where two requests create the same URL at the same time.
 
-CI（`.github/workflows/ci.yml`）會執行：
+CI (`.github/workflows/ci.yml`) runs:
 
-1. **lint**：ruff + mypy
-2. **test**：在 Python 3.9 與 3.12 上跑 pytest
-3. **migrations**：對真正的 PostgreSQL 執行 `upgrade → downgrade → upgrade`，並以 `alembic check` 確認 models 與 migrations 一致
+1. **lint**: ruff + mypy
+2. **test**: pytest on Python 3.9 and 3.12
+3. **migrations**: `upgrade → downgrade → upgrade` against a real PostgreSQL, plus `alembic check` to confirm models and migrations are in sync
 
-## 如何新增一個資源
+## Adding a new resource
 
-以新增「筆記（notes）」為例：
+Using "notes" as an example:
 
-1. **Model**：在 `app/models/note.py` 定義 `Note(TimestampMixin, Base)`，並在 `app/models/__init__.py` 匯出（Alembic 才看得到）。
-2. **Migration**：
+1. **Model**: define `Note(TimestampMixin, Base)` in `app/models/note.py` and export it from `app/models/__init__.py` (so Alembic can see it).
+2. **Migration**:
    ```bash
    make revision m="create notes"
    ```
-   檢查產生的檔案後執行 `make migrate`。
-3. **Schemas**：在 `app/schemas/note.py` 定義 `NoteCreate`、`NoteUpdate`、`NoteRead`（`from_attributes=True`）。
-4. **Repository**：在 `app/repositories/note.py` 實作查詢；**不要**在這裡 commit。
-5. **Unit of Work**：在 `app/db/uow.py` 的 `__aenter__` 加上 `self.notes = NoteRepository(self.session)`。
-6. **錯誤代碼**：在 `app/core/errors.py` 的 `ErrorCode` 加上 `NOTE_NOT_FOUND`，並建立 `NoteNotFoundError(NotFoundError)`。
-7. **Service**：在 `app/services/note.py` 撰寫商業邏輯，呼叫 `await self.uow.commit()`。
-8. **Routes**：在 `app/api/routes/notes.py` 建立 router，在 `app/api/deps.py` 加上 `get_note_service`，最後在 `app/api/router.py` 中 `include_router`。
-9. **Tests**：在 `tests/test_notes.py` 補上正常與錯誤路徑的測試。
+   Review the generated file, then run `make migrate`.
+3. **Schemas**: define `NoteCreate`, `NoteUpdate`, and `NoteRead` (`from_attributes=True`) in `app/schemas/note.py`.
+4. **Repository**: implement queries in `app/repositories/note.py`; do **not** commit here.
+5. **Unit of Work**: add `self.notes = NoteRepository(self.session)` to `__aenter__` in `app/db/uow.py`.
+6. **Error codes**: add `NOTE_NOT_FOUND` to `ErrorCode` in `app/core/errors.py` and create `NoteNotFoundError(NotFoundError)`.
+7. **Service**: write the business logic in `app/services/note.py`, calling `await self.uow.commit()`.
+8. **Routes**: create a router in `app/api/routes/notes.py`, add `get_note_service` to `app/api/deps.py`, and finally `include_router` it in `app/api/router.py`.
+9. **Tests**: add happy-path and error-path tests in `tests/test_notes.py`.
 
-## 設計決策
+## Design decisions
 
-**為什麼分成 routes / services / repositories？**
-路由層只認識 HTTP，服務層只認識商業規則，repository 只認識 SQL。這樣商業邏輯可以在不啟動 HTTP 的情況下測試，更換資料庫或 API 形式（例如加上 gRPC、背景任務）時也只需要改動單一層。對於這個規模的專案，三層已經足夠，刻意不再加入更多抽象（例如 generic repository、DI container）。
+**Why split into routes / services / repositories?**
+Routes know only HTTP, services know only business rules, and repositories know only SQL. Business logic can be tested without spinning up HTTP, and swapping the database or API style (say, adding gRPC or background jobs) touches a single layer. At this project's size, three layers are enough, so further abstractions (generic repositories, a DI container) are deliberately left out.
 
-**為什麼用 Unit of Work，而不是在 dependency 裡自動 commit？**
-自動 commit 會讓「交易在哪裡結束」變得不明確，也很容易在回應已送出後才發現 commit 失敗。UoW 讓服務層**明確地**呼叫 `commit()`，沒有 commit 的變更在離開時一律 rollback，行為可預期。
+**Why a Unit of Work instead of auto-committing in a dependency?**
+Auto-commit blurs where a transaction ends, and makes it easy to discover a failed commit only after the response has already gone out. With a UoW, the service layer calls `commit()` **explicitly**, and anything left uncommitted is always rolled back on exit. The behavior is predictable.
 
-**為什麼唯一性檢查要做兩次？**
-服務層先查一次 URL 是否存在，以便回傳友善的錯誤；但在併發情境下這個檢查並不可靠，所以資料庫的 unique constraint 才是真正的保證。commit 時若遇到 `IntegrityError`，同樣轉換成 `BOOKMARK_ALREADY_EXISTS`（有測試模擬這個競態）。
+**Why check uniqueness twice?**
+The service layer first checks whether the URL exists so it can return a friendly error, but that check isn't reliable under concurrency; the database's unique constraint is the real guarantee. An `IntegrityError` on commit is also mapped to `BOOKMARK_ALREADY_EXISTS` (a test simulates this race).
 
-**為什麼 middleware 用純 ASGI 實作？**
-Starlette 的 `BaseHTTPMiddleware` 會包裝整個回應串流，對 streaming 回應、background tasks 與 contextvars 都有已知的邊角問題。純 ASGI middleware 程式碼多幾行，但沒有這些副作用，額外開銷也更小。
+**Why pure ASGI middleware?**
+Starlette's `BaseHTTPMiddleware` wraps the entire response stream and has known edge-case problems with streaming responses, background tasks, and contextvars. Pure ASGI middleware takes a few more lines but avoids those side effects and has lower overhead.
 
-**為什麼時間欄位要用自訂的 `UTCDateTime`？**
-SQLite 不保存時區資訊，PostgreSQL 會。自訂型別確保寫入前一律轉成 UTC、讀出後一律帶有 UTC 時區，並直接拒絕 naive datetime，讓 API 在不同資料庫上的輸出一致。
+**Why a custom `UTCDateTime` type for timestamps?**
+SQLite doesn't store time zone information; PostgreSQL does. The custom type always converts to UTC before writing, always returns UTC-aware values on read, and rejects naive datetimes outright, so API output is identical across databases.
 
-**為什麼 tags 用 `lazy="selectin"`？**
-在 asyncio 下，lazy loading 會直接拋出例外。`selectin` 以一次額外的 `IN` 查詢載入所有書籤的標籤，避免 N+1 查詢，也不需要在每個查詢手動加上 `options(...)`。
+**Why `lazy="selectin"` for tags?**
+Under asyncio, lazy loading raises an exception. `selectin` loads the tags for all bookmarks with one extra `IN` query, avoiding N+1 queries without adding `options(...)` to every query by hand.
 
-**為什麼用 `create_app()` 工廠，而不是模組層級的 `app`？**
-匯入模組時不會產生副作用（讀取設定、建立連線），測試可以傳入自己的 `Settings` 建立獨立的 app。啟動時使用 `uvicorn app.main:create_app --factory`。
+**Why a `create_app()` factory instead of a module-level `app`?**
+Importing the module has no side effects (reading settings, opening connections), and tests can pass in their own `Settings` to build an isolated app. Start it with `uvicorn app.main:create_app --factory`.
 
-**為什麼支援 Python 3.9？**
-許多既有環境仍停留在 3.9，因此程式碼刻意使用 `Optional[...]` / `Union[...]` 而不是 `X | Y`（Pydantic 與 FastAPI 會在執行期解析型別註解）。CI 同時在 3.9 與 3.12 上測試；Docker 映像則使用 3.12。
+**Why support Python 3.9?**
+Plenty of existing environments are still on 3.9, so the code deliberately uses `Optional[...]` / `Union[...]` rather than `X | Y` (Pydantic and FastAPI evaluate type annotations at runtime). CI tests on both 3.9 and 3.12; the Docker image uses 3.12.
 
-## 授權
+## License
 
 [MIT](LICENSE) © 2026 lunacymoon
