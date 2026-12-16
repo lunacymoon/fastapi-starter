@@ -14,6 +14,8 @@ from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
+from app.core.rate_limit import LoginRateLimiter
+from app.core.security import PasswordHasher
 from app.db.session import create_engine, create_session_factory
 
 logger = logging.getLogger(__name__)
@@ -28,6 +30,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         logger.info("application startup", extra={"environment": settings.environment})
+        if settings.uses_dev_secret_key:
+            logger.warning("using the built-in development SECRET_KEY; never do this in production")
         yield
         await engine.dispose()
         logger.info("application shutdown")
@@ -40,6 +44,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.state.settings = settings
     app.state.engine = engine
     app.state.session_factory = create_session_factory(engine)
+    app.state.password_hasher = PasswordHasher.from_settings(settings)
+    # In-process state: one limiter per app instance (see app/core/rate_limit.py).
+    app.state.login_limiter = LoginRateLimiter.from_settings(settings)
 
     app.add_middleware(RequestContextMiddleware)
     register_exception_handlers(app)

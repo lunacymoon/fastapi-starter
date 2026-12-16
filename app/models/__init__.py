@@ -2,5 +2,6 @@
 
 from app.db.base import Base
 from app.models.bookmark import Bookmark, Tag, bookmark_tags
+from app.models.user import RefreshToken, User
 
-__all__ = ["Base", "Bookmark", "Tag", "bookmark_tags"]
+__all__ = ["Base", "Bookmark", "RefreshToken", "Tag", "User", "bookmark_tags"]

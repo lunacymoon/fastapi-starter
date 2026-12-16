@@ -13,8 +13,10 @@ Every error response has the shape::
 """
 
 import logging
+from collections.abc import Mapping
 from enum import Enum
-from typing import Any, Optional, Union
+from types import MappingProxyType
+from typing import Any, ClassVar, Optional, Union
 
 from fastapi import FastAPI, Request, status
 from fastapi.encoders import jsonable_encoder
@@ -35,6 +37,12 @@ class ErrorCode(str, Enum):
     SERVICE_UNAVAILABLE = "SERVICE_UNAVAILABLE"
     BOOKMARK_NOT_FOUND = "BOOKMARK_NOT_FOUND"
     BOOKMARK_ALREADY_EXISTS = "BOOKMARK_ALREADY_EXISTS"
+    NOT_AUTHENTICATED = "NOT_AUTHENTICATED"
+    INVALID_CREDENTIALS = "INVALID_CREDENTIALS"
+    INVALID_REFRESH_TOKEN = "INVALID_REFRESH_TOKEN"
+    REFRESH_TOKEN_REUSED = "REFRESH_TOKEN_REUSED"
+    EMAIL_ALREADY_REGISTERED = "EMAIL_ALREADY_REGISTERED"
+    TOO_MANY_LOGIN_ATTEMPTS = "TOO_MANY_LOGIN_ATTEMPTS"
 
 
 class ErrorBody(BaseModel):
@@ -53,11 +61,19 @@ class AppError(Exception):
 
     status_code: int = status.HTTP_400_BAD_REQUEST
     code: ErrorCode = ErrorCode.HTTP_ERROR
+    default_headers: ClassVar[Mapping[str, str]] = MappingProxyType({})
 
-    def __init__(self, message: str, *, details: Optional[Any] = None) -> None:
+    def __init__(
+        self,
+        message: str,
+        *,
+        details: Optional[Any] = None,
+        headers: Optional[dict[str, str]] = None,
+    ) -> None:
         super().__init__(message)
         self.message = message
         self.details = details
+        self.headers: dict[str, str] = {**self.default_headers, **(headers or {})}
 
 
 class NotFoundError(AppError):
@@ -77,6 +93,35 @@ class BookmarkAlreadyExistsError(ConflictError):
     code = ErrorCode.BOOKMARK_ALREADY_EXISTS
 
 
+class AuthenticationError(AppError):
+    """401. Always carries `WWW-Authenticate: Bearer` (RFC 6750)."""
+
+    status_code = status.HTTP_401_UNAUTHORIZED
+    code = ErrorCode.NOT_AUTHENTICATED
+    default_headers = MappingProxyType({"WWW-Authenticate": "Bearer"})
+
+
+class InvalidCredentialsError(AuthenticationError):
+    code = ErrorCode.INVALID_CREDENTIALS
+
+
+class InvalidRefreshTokenError(AuthenticationError):
+    code = ErrorCode.INVALID_REFRESH_TOKEN
+
+
+class RefreshTokenReusedError(AuthenticationError):
+    code = ErrorCode.REFRESH_TOKEN_REUSED
+
+
+class EmailAlreadyRegisteredError(ConflictError):
+    code = ErrorCode.EMAIL_ALREADY_REGISTERED
+
+
+class TooManyLoginAttemptsError(AppError):
+    status_code = status.HTTP_429_TOO_MANY_REQUESTS
+    code = ErrorCode.TOO_MANY_LOGIN_ATTEMPTS
+
+
 # --------------------------------------------------------------------------- helpers
 
 
@@ -91,16 +136,19 @@ def _error_response(
     code: ErrorCode,
     message: str,
     details: Optional[Any] = None,
+    extra_headers: Optional[dict[str, str]] = None,
 ) -> JSONResponse:
     request_id = getattr(request.state, "request_id", None)
     body = ErrorResponse(
         error=ErrorBody(code=code, message=message, details=details, request_id=request_id)
     )
-    headers = {"X-Request-ID": request_id} if request_id else None
+    headers = dict(extra_headers or {})
+    if request_id:
+        headers["X-Request-ID"] = request_id
     return JSONResponse(
         status_code=status_code,
         content=jsonable_encoder(body),
-        headers=headers,
+        headers=headers or None,
     )
 
 
@@ -114,7 +162,9 @@ _HTTP_STATUS_TO_CODE = {
 
 async def app_error_handler(request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, AppError)
-    return _error_response(request, exc.status_code, exc.code, exc.message, exc.details)
+    return _error_response(
+        request, exc.status_code, exc.code, exc.message, exc.details, exc.headers
+    )
 
 
 async def validation_error_handler(request: Request, exc: Exception) -> JSONResponse:
@@ -134,7 +184,8 @@ async def validation_error_handler(request: Request, exc: Exception) -> JSONResp
 async def http_error_handler(request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, StarletteHTTPException)
     code = _HTTP_STATUS_TO_CODE.get(exc.status_code, ErrorCode.HTTP_ERROR)
-    return _error_response(request, exc.status_code, code, str(exc.detail))
+    headers: Optional[dict[str, str]] = getattr(exc, "headers", None)
+    return _error_response(request, exc.status_code, code, str(exc.detail), extra_headers=headers)
 
 
 async def unhandled_error_handler(request: Request, exc: Exception) -> JSONResponse:

@@ -6,6 +6,7 @@ from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.repositories.bookmark import BookmarkRepository, TagRepository
+from app.repositories.user import RefreshTokenRepository, UserRepository
 
 
 class UnitOfWork:
@@ -21,6 +22,8 @@ class UnitOfWork:
     session: AsyncSession
     bookmarks: BookmarkRepository
     tags: TagRepository
+    users: UserRepository
+    refresh_tokens: RefreshTokenRepository
 
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self._session_factory = session_factory
@@ -29,6 +32,8 @@ class UnitOfWork:
         self.session = self._session_factory()
         self.bookmarks = BookmarkRepository(self.session)
         self.tags = TagRepository(self.session)
+        self.users = UserRepository(self.session)
+        self.refresh_tokens = RefreshTokenRepository(self.session)
         return self
 
     async def __aexit__(

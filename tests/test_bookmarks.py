@@ -4,6 +4,10 @@ from httpx import AsyncClient
 from app.repositories.bookmark import BookmarkRepository
 from tests.conftest import API, CreateBookmark
 
+# Every test here runs as a logged-in user (alice); see tests/test_auth.py and
+# tests/test_isolation.py for anonymous and cross-user behaviour.
+pytestmark = pytest.mark.usefixtures("authenticated")
+
 # --------------------------------------------------------------------------- create
 
 
@@ -277,7 +281,7 @@ async def test_unique_constraint_is_the_final_guard(
     """Simulate a race: the pre-check passes, but the DB unique constraint fires on commit."""
     await create_bookmark(url="https://example.org/race")
 
-    async def _no_existing(self: BookmarkRepository, url: str) -> None:
+    async def _no_existing(self: BookmarkRepository, owner_id: int, url: str) -> None:
         return None
 
     monkeypatch.setattr(BookmarkRepository, "get_by_url", _no_existing)

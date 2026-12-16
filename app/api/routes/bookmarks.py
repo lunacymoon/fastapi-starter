@@ -8,8 +8,11 @@ from app.schemas.bookmark import BookmarkCreate, BookmarkRead, BookmarkUpdate, T
 from app.schemas.common import Page, PageParams
 from app.services.bookmark import BookmarkService
 
-router = APIRouter(prefix="/bookmarks", tags=["bookmarks"])
-tags_router = APIRouter(prefix="/tags", tags=["tags"])
+# Every route depends on get_bookmark_service -> get_current_user, so all of them
+# require a valid access token and only see the caller's data. 401 is documented here.
+_AUTH_ERRORS = error_responses(401)
+router = APIRouter(prefix="/bookmarks", tags=["bookmarks"], responses=_AUTH_ERRORS)
+tags_router = APIRouter(prefix="/tags", tags=["tags"], responses=_AUTH_ERRORS)
 
 
 @router.post(
